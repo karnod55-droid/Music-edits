@@ -5,6 +5,9 @@ import com.example.model.AudioFormatOption
 import com.example.model.AudioTrackItem
 import com.example.model.TrackSourceType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -26,27 +29,89 @@ class MusicCatalogRepository {
         .followRedirects(true)
         .build()
 
+    /** Words that must never appear in the Uzbek estrada list (religious recitations, classical maqom). */
+    private val uzbekBlockedWords = listOf(
+        "quran", "qur'an", "qur’on", "qur'on", "quron", "коран", "куръон", "құран", "tilovat", "tilovati",
+        "surah", "sura ", "sure ", "ayat", "oyat", "oyatlar", "сура", "аят",
+        "shashmaqom", "shashmaqam", "shash maqom", "shosh maqom", "maqom", "maqam", "шашмаком", "макомы",
+        "nasheed", "nasheeds", "azan", "adhan", "namoz", "hadis", "hadith", "duo", "zikr", "dhikr"
+    )
+
+    /** Most popular Uzbek estrada artists; each is searched separately and the results are interleaved. */
+    private val uzbekEstradaArtists = listOf(
+        "Ozodbek Nazarbekov",
+        "Shahzoda",
+        "Rayhon",
+        "Ulug'bek Rahmatullayev",
+        "Jasur Umirov",
+        "Sevara Nazarkhan",
+        "Yalla",
+        "Konsta",
+        "Xamdam Sobirov",
+        "Munisa Rizayeva",
+        "Lola Yuldasheva",
+        "Yulduz Usmonova",
+        "Sherali Jo'rayev",
+        "Benom"
+    )
+
+    private fun isBlockedUzbek(item: AudioTrackItem): Boolean {
+        val hay = "${item.title} ${item.artist}".lowercase()
+        return uzbekBlockedWords.any { hay.contains(it) }
+    }
+
     suspend fun fetchUzbekTracks(query: String = ""): List<AudioTrackItem> = withContext(Dispatchers.IO) {
-        val searchTerm = query.trim().ifBlank { "Uzbekistan music" }
-        val results = mutableListOf<AudioTrackItem>()
+        val q = query.trim()
+        val lists: List<List<AudioTrackItem>> = if (q.isBlank()) {
+            // Default: the most popular estrada artists, a few songs each
+            coroutineScope {
+                uzbekEstradaArtists.map { artist ->
+                    async {
+                        fetchFromItunesOpenSearch(
+                            term = artist,
+                            sourceType = TrackSourceType.ONLINE_UZBEK,
+                            limit = 6
+                        )
+                    }
+                }.awaitAll()
+            }
+        } else {
+            listOf(
+                fetchFromItunesOpenSearch(q, TrackSourceType.ONLINE_UZBEK, 30)
+            )
+        }
+        interleave(lists).filterNot(::isBlockedUzbek).distinctBy { it.mediaUri }
+    }
 
-        // 1. Fetch open Creative Commons / Public Domain full-length Uzbek audio from Internet Archive (API-key free)
-        results.addAll(fetchFromInternetArchive(
-            query = if (query.isBlank()) "(uzbek OR shashmaqom OR tashkent OR samarkand) AND mediatype:audio"
-            else "($searchTerm) AND mediatype:audio",
-            sourceType = TrackSourceType.ONLINE_UZBEK,
-            maxItems = 8
-        ))
+    /** Trending tracks from TikTok / Instagram Reels (open iTunes search, API-key free). */
+    suspend fun fetchTrendingTracks(query: String = ""): List<AudioTrackItem> = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        val terms = if (q.isBlank()) {
+            listOf("tiktok viral", "instagram reels trending", "tiktok trending 2026", "viral hits")
+        } else {
+            listOf(q)
+        }
+        val lists = coroutineScope {
+            terms.map { term ->
+                async {
+                    fetchFromItunesOpenSearch(
+                        term = term,
+                        sourceType = TrackSourceType.ONLINE_TRENDING,
+                        limit = if (q.isBlank()) 12 else 30
+                    )
+                }
+            }.awaitAll()
+        }
+        interleave(lists).distinctBy { it.mediaUri }
+    }
 
-        // 2. Fetch Uzbek catalog via open iTunes Search API (API-key free)
-        val itunesTerm = if (query.isBlank()) "Yalla Ozodbek Sevara Uzbek" else searchTerm
-        results.addAll(fetchFromItunesOpenSearch(
-            term = itunesTerm,
-            sourceType = TrackSourceType.ONLINE_UZBEK,
-            limit = 18
-        ))
-
-        results.distinctBy { it.mediaUri }
+    private fun interleave(lists: List<List<AudioTrackItem>>): List<AudioTrackItem> {
+        val out = mutableListOf<AudioTrackItem>()
+        val maxLen = lists.maxOfOrNull { it.size } ?: 0
+        for (i in 0 until maxLen) {
+            lists.forEach { l -> if (i < l.size) out.add(l[i]) }
+        }
+        return out
     }
 
     suspend fun fetchWorldTracks(query: String = ""): List<AudioTrackItem> = withContext(Dispatchers.IO) {

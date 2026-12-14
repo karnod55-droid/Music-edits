@@ -435,6 +435,7 @@ private fun MusicEditsApp(
                         val activeList = when (uiState.libraryCategory) {
                             LibraryCategory.UZBEK -> uiState.uzbekTracks
                             LibraryCategory.WORLD -> uiState.worldTracks
+                            LibraryCategory.TRENDING -> uiState.trendingTracks
                             LibraryCategory.DEVICE -> uiState.deviceTracks
                         }
                         MusicLibraryScreen(

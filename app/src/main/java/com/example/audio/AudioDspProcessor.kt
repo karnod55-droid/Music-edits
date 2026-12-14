@@ -260,11 +260,61 @@ object AudioDspProcessor {
         return PcmAudioBuffer(out, sr, ch)
     }
 
+    private class Biquad(highPass: Boolean, cutoffHz: Double, sampleRate: Double) {
+        private val b0: Double
+        private val b1: Double
+        private val b2: Double
+        private val a1: Double
+        private val a2: Double
+        private var x1 = 0.0
+        private var x2 = 0.0
+        private var y1 = 0.0
+        private var y2 = 0.0
+
+        init {
+            val w0 = 2.0 * PI * cutoffHz / sampleRate
+            val cosW = cos(w0)
+            val alpha = sin(w0) / (2.0 * 0.70710678)
+            val a0 = 1.0 + alpha
+            if (highPass) {
+                b0 = (1.0 + cosW) / 2.0 / a0
+                b1 = -(1.0 + cosW) / a0
+                b2 = (1.0 + cosW) / 2.0 / a0
+            } else {
+                b0 = (1.0 - cosW) / 2.0 / a0
+                b1 = (1.0 - cosW) / a0
+                b2 = (1.0 - cosW) / 2.0 / a0
+            }
+            a1 = -2.0 * cosW / a0
+            a2 = (1.0 - alpha) / a0
+        }
+
+        fun process(x: Double): Double {
+            val y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+            x2 = x1; x1 = x
+            y2 = y1; y1 = y
+            return y
+        }
+    }
+
+    /** 4th-order Linkwitz-Riley style filter (two cascaded Butterworth biquads). */
+    private class Lr4(highPass: Boolean, cutoffHz: Double, sampleRate: Double) {
+        private val s1 = Biquad(highPass, cutoffHz, sampleRate)
+        private val s2 = Biquad(highPass, cutoffHz, sampleRate)
+        fun process(x: Double): Double = s2.process(s1.process(x))
+    }
+
     /**
-     * Offline Minusovka (Vocal Remover) using multi-band Mid-Side phase cancellation:
-     * - Low-pass (<160 Hz) preserves kick drum & bass guitar center energy
-     * - Mid-band (160 Hz - 4200 Hz) cancels center-panned vocals (L - R)
-     * - High-band (>4200 Hz) gently blends stereo air & cymbals
+     * Offline Minusovka (vocal remover).
+     *
+     * Vocals are almost always panned to the centre, so the Side signal (L - R) contains the
+     * instruments with the centre vocal removed completely (100% at full strength).
+     * Because centre-panned bass and kick drum vanish together with the vocal, they are restored
+     * from a steep low-pass of the Mid signal. The result is written in-phase to both channels so
+     * it still sounds full on a single phone speaker.
+     *
+     * Mono (or almost mono) recordings contain no Side signal, so a band-stop over the vocal
+     * range is used instead as a fallback.
      */
     fun createMinusovka(
         input: PcmAudioBuffer,
@@ -275,70 +325,68 @@ object AudioDspProcessor {
         val frames = stereo.frameCount
         if (frames == 0) return stereo
         val sr = stereo.sampleRate.toDouble()
-        val strength = config.strength.coerceIn(0.3f, 1.0f).toDouble()
+        val strength = config.strength.coerceIn(0f, 1f).toDouble()
         val bassGain = 10.0.pow(config.bassBoostDb.toDouble() / 20.0)
 
-        // Single-pole filter coefficients
-        val lpCut = 165.0 // Bass preservation cutoff
-        val lpAlpha = (2.0 * PI * lpCut / sr).let { it / (it + 1.0) }
+        // Pass 1: is there any stereo information at all?
+        var midEnergy = 0.0
+        var sideEnergy = 0.0
+        for (f in 0 until frames) {
+            val l = stereo.samples[f * 2].toDouble()
+            val r = stereo.samples[f * 2 + 1].toDouble()
+            val m = 0.5 * (l + r)
+            val sd = 0.5 * (l - r)
+            midEnergy += m * m
+            sideEnergy += sd * sd
+        }
+        val nearlyMono = midEnergy > 0.0 && sideEnergy < midEnergy * 0.0009 // side < ~-30 dB
 
-        val hpCut = 4200.0 // High air/cymbal cutoff
-        val hpAlpha = 1.0 / (1.0 + 2.0 * PI * hpCut / sr)
+        val bassCut = when (config.mode) {
+            VocalRemovalMode.STANDARD_KARAOKE -> 110.0
+            VocalRemovalMode.BASS_PRESERVE -> 170.0
+            VocalRemovalMode.DEEP_MINUSOVKA -> 130.0
+        }
+        val bassLp = Lr4(false, bassCut, sr)
+        val bassHp = Lr4(true, bassCut, sr)
+        val vocalBandLp = Lr4(false, 3600.0, sr)
+        val vocalBandHp = Lr4(true, 3600.0, sr)
+        val sideGain = 1.5
 
-        var lpMid = 0.0
-        var hpPrevIn = 0.0
-        var hpPrevOut = 0.0
-
-        val out = ShortArray(frames * 2)
+        val work = FloatArray(frames)
+        var peak = 0.0
         val progressStep = max(1, frames / 20)
 
         for (f in 0 until frames) {
-            if (f % progressStep == 0) {
-                onProgress(f.toFloat() / frames.toFloat())
-            }
+            if (f % progressStep == 0) onProgress(0.9f * f.toFloat() / frames.toFloat())
             val l = stereo.samples[f * 2].toDouble()
             val r = stereo.samples[f * 2 + 1].toDouble()
-
             val mid = 0.5 * (l + r)
             val side = 0.5 * (l - r)
 
-            // Low-pass filter on Mid channel (kick & bass)
-            lpMid += lpAlpha * (mid - lpMid)
-
-            // High-pass filter on Mid channel (hi-hats & sparkle)
-            val hpMid = hpAlpha * (hpPrevOut + mid - hpPrevIn)
-            hpPrevIn = mid
-            hpPrevOut = hpMid
-
-            // Vocal band is Mid minus Low and High
-            val vocalMid = mid - lpMid - hpMid
-
-            val (outL, outR) = when (config.mode) {
-                VocalRemovalMode.STANDARD_KARAOKE -> {
-                    val residualMid = mid * (1.0 - strength)
-                    val boostedSide = side * (1.0 + 0.35 * strength)
-                    Pair(residualMid + boostedSide, residualMid - boostedSide)
-                }
-                VocalRemovalMode.BASS_PRESERVE -> {
-                    val preservedBass = lpMid * bassGain
-                    val preservedHigh = hpMid * 0.45
-                    val attenuatedVocal = vocalMid * (1.0 - strength)
-                    val newMid = preservedBass + attenuatedVocal + preservedHigh
-                    val boostedSide = side * (1.0 + 0.45 * strength)
-                    Pair(newMid + boostedSide, newMid - boostedSide)
-                }
-                VocalRemovalMode.DEEP_MINUSOVKA -> {
-                    val preservedBass = lpMid * (bassGain * 0.95)
-                    val attenuatedVocal = vocalMid * (1.0 - min(0.99, strength * 1.05))
-                    val preservedHigh = hpMid * 0.25
-                    val newMid = preservedBass + attenuatedVocal + preservedHigh
-                    val boostedSide = side * (1.0 + 0.60 * strength)
-                    Pair(newMid + boostedSide, newMid - boostedSide)
-                }
+            val bass = bassLp.process(mid)
+            val midAboveBass = bassHp.process(mid)
+            val v: Double = if (nearlyMono) {
+                // Band-stop 130 Hz..3.6 kHz fallback: keep bass and the top end, drop the vocal band.
+                val low = bass
+                val high = vocalBandHp.process(mid)
+                val vocalBand = vocalBandLp.process(midAboveBass)
+                low * bassGain + high * 0.6 + vocalBand * (1.0 - strength)
+            } else {
+                bass * bassGain + side * sideGain + midAboveBass * (1.0 - strength)
             }
+            work[f] = v.toFloat()
+            peak = max(peak, abs(v))
+        }
 
-            out[f * 2] = clampSample(outL)
-            out[f * 2 + 1] = clampSample(outR)
+        // Normalise to about -1 dBFS (limited gain so silence is not blown up)
+        val target = 29000.0
+        val norm = if (peak > 1.0) (target / peak).coerceIn(0.25, 6.0) else 1.0
+
+        val out = ShortArray(frames * 2)
+        for (f in 0 until frames) {
+            val s = clampSample(work[f] * norm)
+            out[f * 2] = s
+            out[f * 2 + 1] = s
         }
 
         onProgress(1.0f)

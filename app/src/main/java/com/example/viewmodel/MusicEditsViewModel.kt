@@ -57,6 +57,7 @@ data class StudioUiState(
     val searchQuery: String = "",
     val uzbekTracks: List<AudioTrackItem> = emptyList(),
     val worldTracks: List<AudioTrackItem> = emptyList(),
+    val trendingTracks: List<AudioTrackItem> = emptyList(),
     val deviceTracks: List<AudioTrackItem> = emptyList(),
     val isLoadingLibrary: Boolean = false,
     val libraryError: String? = null,
@@ -113,6 +114,8 @@ class MusicEditsViewModel(application: Application) : AndroidViewModel(applicati
                 loadCatalogCategory(LibraryCategory.UZBEK)
             } else if (cat == LibraryCategory.WORLD && _uiState.value.worldTracks.isEmpty()) {
                 loadCatalogCategory(LibraryCategory.WORLD)
+            } else if (cat == LibraryCategory.TRENDING && _uiState.value.trendingTracks.isEmpty()) {
+                loadCatalogCategory(LibraryCategory.TRENDING)
             } else if (cat == LibraryCategory.DEVICE) {
                 refreshDeviceTracks(_uiState.value.hasAudioPermission)
             }
@@ -432,6 +435,7 @@ class MusicEditsViewModel(application: Application) : AndroidViewModel(applicati
         when (category) {
             LibraryCategory.UZBEK -> if (_uiState.value.uzbekTracks.isEmpty()) loadCatalogCategory(LibraryCategory.UZBEK)
             LibraryCategory.WORLD -> if (_uiState.value.worldTracks.isEmpty()) loadCatalogCategory(LibraryCategory.WORLD)
+            LibraryCategory.TRENDING -> if (_uiState.value.trendingTracks.isEmpty()) loadCatalogCategory(LibraryCategory.TRENDING)
             LibraryCategory.DEVICE -> refreshDeviceTracks(_uiState.value.hasAudioPermission)
         }
     }
@@ -460,6 +464,7 @@ class MusicEditsViewModel(application: Application) : AndroidViewModel(applicati
                 val tracks = when (category) {
                     LibraryCategory.UZBEK -> catalogRepo.fetchUzbekTracks(query)
                     LibraryCategory.WORLD -> catalogRepo.fetchWorldTracks(query)
+                    LibraryCategory.TRENDING -> catalogRepo.fetchTrendingTracks(query)
                     LibraryCategory.DEVICE -> withContext(Dispatchers.IO) {
                         AudioStorageRepository.scanDeviceAudioTracks(appContext, _uiState.value.hasAudioPermission)
                     }
@@ -468,6 +473,7 @@ class MusicEditsViewModel(application: Application) : AndroidViewModel(applicati
                     when (category) {
                         LibraryCategory.UZBEK -> state.copy(uzbekTracks = tracks, isLoadingLibrary = false)
                         LibraryCategory.WORLD -> state.copy(worldTracks = tracks, isLoadingLibrary = false)
+                        LibraryCategory.TRENDING -> state.copy(trendingTracks = tracks, isLoadingLibrary = false)
                         LibraryCategory.DEVICE -> state.copy(deviceTracks = tracks, isLoadingLibrary = false)
                     }
                 }

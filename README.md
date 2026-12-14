@@ -10,7 +10,7 @@
 4. **Audio effektlar** — **Echo**, **Tezlik (Speed)**, **Ovoz toni (Pitch)**, **Ovoz kuchaytirish (dB)**.
 5. **Minusovka yasash** — oflayn rejimda vokalni pasaytirish / olib tashlash.
 6. **Musiqalarni birlashtirish (Merge)** — bir nechta audio fayllarni ketma-ket ulash.
-7. **O'zbek va Jahon musiqalari to'plami (API kalitsiz)** — O'zbekcha, Jahon (ochiq kutubxonalar) va Telefonda bo'limlari; `Music/KarnodAudio` papkasiga saqlash.
+7. **O'zbek estrada, Jahon va Trend (TikTok / Instagram) musiqalari (API kalitsiz)** — eng mashhur o'zbek estrada ijrochilari, jahon va trend qo'shiqlar; `Music/KarnodAudio` papkasiga saqlash.
 8. **O'rnatilgan ExoPlayer audio pleer** — `-10s / Play-Pause / +10s` va vaqt slayderi.
 9. **3 ta til** — Ruscha (asosiy), O'zbekcha, Inglizcha.
 10. **TalkBack va Jieshuo moslashuvi** — barcha elementlarda `contentDescription`, ovozli xabarnomalar va yirik tugmalar (`48–64 dp`).

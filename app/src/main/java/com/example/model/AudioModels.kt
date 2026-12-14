@@ -39,6 +39,7 @@ enum class BitrateOption(val kbps: Int, val label: String) {
 enum class TrackSourceType {
     ONLINE_UZBEK,
     ONLINE_WORLD,
+    ONLINE_TRENDING,
     LOCAL_DEVICE,
     STUDIO_SAVED
 }
@@ -82,7 +83,7 @@ enum class VocalRemovalMode {
 
 data class MinusovkaConfig(
     val mode: VocalRemovalMode = VocalRemovalMode.BASS_PRESERVE,
-    val strength: Float = 0.92f,
+    val strength: Float = 1.0f,
     val bassBoostDb: Float = 1.5f
 )
 
@@ -123,6 +124,7 @@ data class PlayerUiState(
 enum class LibraryCategory {
     UZBEK,
     WORLD,
+    TRENDING,
     DEVICE
 }
 

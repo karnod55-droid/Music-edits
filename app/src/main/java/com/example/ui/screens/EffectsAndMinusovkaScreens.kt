@@ -484,7 +484,7 @@ fun MinusovkaScreen(
                         title = strings.vocalStrengthLabel,
                         valueText = "${(config.strength * 100).roundToInt()}%",
                         value = config.strength,
-                        range = 0.45f..1.0f,
+                        range = 0.5f..1.0f,
                         accent = AquamarineGlow,
                         tag = "vocal_strength_slider",
                         onValueChange = { v -> onUpdateConfig { it.copy(strength = v) } }

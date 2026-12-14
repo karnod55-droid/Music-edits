@@ -56,6 +56,29 @@ class AudioDspAndEncoderTest {
         assertTrue("Expected audible instrumental side signal, got peak=$peak", peak > 3000)
     }
 
+    private fun toneAmplitude(buf: PcmAudioBuffer, freq: Double): Double {
+        var re = 0.0
+        var im = 0.0
+        for (f in 0 until buf.frameCount) {
+            val t = f.toDouble() / buf.sampleRate
+            val x = buf.samples[f * 2].toDouble()
+            re += x * sin(2.0 * PI * freq * t)
+            im += x * kotlin.math.cos(2.0 * PI * freq * t)
+        }
+        return 2.0 * kotlin.math.sqrt(re * re + im * im) / buf.frameCount
+    }
+
+    @Test
+    fun minusovkaRemovesCenterVocalCompletely() {
+        val src = generateStereoTone(1.0)
+        for (mode in VocalRemovalMode.entries) {
+            val minus = AudioDspProcessor.createMinusovka(src, MinusovkaConfig(mode = mode, strength = 1.0f))
+            val vocal = toneAmplitude(minus, 440.0)
+            val guitar = toneAmplitude(minus, 880.0)
+            assertTrue("$mode: vocal=$vocal guitar=$guitar", vocal < guitar * 0.02)
+        }
+    }
+
     @Test
     fun effectsAndMergeRunCleanly() {
         val a = generateStereoTone(0.5)

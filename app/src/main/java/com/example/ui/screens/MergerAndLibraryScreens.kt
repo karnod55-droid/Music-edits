@@ -379,6 +379,13 @@ fun MusicLibraryScreen(
                     onClick = { onSelectCategory(LibraryCategory.WORLD) }
                 )
                 LibraryCategoryPill(
+                    label = strings.tabTrending,
+                    selected = category == LibraryCategory.TRENDING,
+                    tag = "lib_tab_trending",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelectCategory(LibraryCategory.TRENDING) }
+                )
+                LibraryCategoryPill(
                     label = strings.tabDevice,
                     selected = category == LibraryCategory.DEVICE,
                     tag = "lib_tab_device",
@@ -431,7 +438,9 @@ fun MusicLibraryScreen(
         // Curated Quick Chips for Uzbek / World open libraries
         if (category != LibraryCategory.DEVICE) {
             val chips = if (category == LibraryCategory.UZBEK) {
-                listOf("Shashmaqom", "Yalla", "Sevara Nazarkhan", "Ozodbek", "Samarkand", "Uzbek Pop")
+                listOf("Ozodbek Nazarbekov", "Shahzoda", "Rayhon", "Ulug'bek Rahmatullayev", "Jasur Umirov", "Yalla", "Sevara Nazarkhan", "Konsta", "Xamdam Sobirov")
+            } else if (category == LibraryCategory.TRENDING) {
+                listOf("TikTok viral", "Instagram Reels", "TikTok trending 2026", "TikTok remix", "Viral hits", "Uzbek TikTok")
             } else {
                 listOf("Lo-Fi Beats", "Electronic", "Classical Piano", "Jazz", "Acoustic", "Ambient")
             }
