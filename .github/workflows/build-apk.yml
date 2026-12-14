@@ -5,6 +5,9 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -40,3 +43,11 @@ jobs:
         with:
           name: Music-edits-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Releases bo'limiga yuklash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Music-edits.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest Music-edits.apk --title "Music edits APK" --notes "Oxirgi build: ${{ github.sha }}"
