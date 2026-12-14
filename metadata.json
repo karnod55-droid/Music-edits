@@ -1,0 +1,6 @@
+{
+  "name": "Music edits",
+  "description": "Obsidian Studio audio converter, trimmer, effects processor, offline vocal remover (minusovka), audio merger, and ExoPlayer music studio with Russian, Uzbek, and English support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

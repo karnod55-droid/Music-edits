@@ -1,0 +1,42 @@
+name: Build Music edits APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Kodi yuklab olish
+        uses: actions/checkout@v4
+
+      - name: Java 17 o'rnatish
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Gradle sozlash
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Debug keystore yaratish
+        run: |
+          keytool -genkeypair -v -keystore debug.keystore \
+            -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Gradlew ruxsatini berish
+        run: chmod +x gradlew
+
+      - name: APK yig'ish (Debug)
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: APK faylni saqlash
+        uses: actions/upload-artifact@v4
+        with:
+          name: Music-edits-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
